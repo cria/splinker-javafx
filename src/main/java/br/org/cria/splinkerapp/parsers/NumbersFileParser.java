@@ -14,6 +14,10 @@ public class NumbersFileParser extends FileParser {
             throw new IllegalArgumentException("Informe um arquivo .numbers.");
         }
         String finalFile = path.substring(0, path.length() - ".numbers".length()) + ".xlsx";
+        return numbersToXLSX(path, finalFile);
+    }
+
+    public static String numbersToXLSX(String path, String finalFile) throws Exception {
         String input = path.replace("\\", "\\\\").replace("\"", "\\\"");
         String output = finalFile.replace("\\", "\\\\").replace("\"", "\\\"");
         String script = """
@@ -58,7 +62,7 @@ public class NumbersFileParser extends FileParser {
     @Override protected List<String> getRowAsStringList(Object row, int numberOfColumns) {
         throw new UnsupportedOperationException("Converta o arquivo Numbers antes de importar.");
     }
-    @Override protected String buildCreateTableCommand(Set<String> tables) {
+    @Override protected String buildCreateTableCommand(Set<String> tables, TablePreparation prepare) {
         throw new UnsupportedOperationException("Converta o arquivo Numbers antes de importar.");
     }
 }

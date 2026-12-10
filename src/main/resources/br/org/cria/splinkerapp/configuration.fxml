@@ -12,5 +12,8 @@
         <Label fx:id="tokenLabel" id="tokenLabel" text="%token" onMouseClicked="#showTokenConfiguration" styleClass="settings-tab"/>
         <Label fx:id="dataLabel" id="dataLabel" text="%data" onMouseClicked="#showDataSourceConfiguration" styleClass="settings-tab"/>
     </HBox>
-    <StackPane fx:id="content" alignment="TOP_LEFT"/>
+    <VBox spacing="12" VBox.vgrow="ALWAYS">
+        <StackPane fx:id="content" alignment="TOP_LEFT"/>
+        <Button fx:id="validateData" text="%validation.title" onAction="#showValidation" visible="false" managed="false"/>
+    </VBox>
 </VBox>

@@ -18,6 +18,8 @@ import br.org.cria.splinkerapp.services.implementations.GoogleDriveFileService.S
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class FileSourceManager {
@@ -88,6 +90,27 @@ public class FileSourceManager {
         }
         if (isNumbers) {
             fileParser = new NumbersFileParser();
+        }
+    }
+
+    public Map<String, List<String>> inspectSchema(Set<String> tables) throws Exception {
+        try (var parser = fileParser) {
+            if (ds.getType() != DataSourceType.Numbers) {
+                return parser.inspectSchema(tables);
+            }
+            Path directory = Files.createTempDirectory("splinker-numbers-");
+            Path converted = directory.resolve("preview.xlsx");
+            try {
+                NumbersFileParser.numbersToXLSX(filePath, converted.toString());
+                try (var excel = new XLSXFileParser(converted.toString())) {
+                    return excel.inspectSchema(tables);
+                }
+            } finally {
+                Files.deleteIfExists(converted);
+                Files.deleteIfExists(directory);
+            }
+        } finally {
+            cleanupTemporaryResolvedFile();
         }
     }
 

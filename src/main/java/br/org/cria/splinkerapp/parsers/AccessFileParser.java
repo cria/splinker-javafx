@@ -18,6 +18,15 @@ import java.util.List;
 import java.util.Set;
 
 public class AccessFileParser extends FileParser {
+    @Override
+    public void close() throws Exception {
+        try {
+            db.close();
+        } finally {
+            closeAccessResources();
+        }
+    }
+
     Database db;
     Set<String> tableNames;
     String filePath;
@@ -187,7 +196,7 @@ public class AccessFileParser extends FileParser {
     }
 
     @Override
-    protected String buildCreateTableCommand(Set<String> tabelas) throws Exception {
+    protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         var builder = new StringBuilder();
         for (var name : tableNames) {
             List<String> columns = new ArrayList<>();
@@ -212,7 +221,7 @@ public class AccessFileParser extends FileParser {
                         columns.add(c.getName());
                     }
                 }
-                dropTable(finalTableName);
+                prepare.table(finalTableName);
 
                 if (columns.isEmpty()) continue;
                 builder.append("CREATE TABLE IF NOT EXISTS %s (".formatted(finalTableName));

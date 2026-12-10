@@ -10,6 +10,7 @@ import br.org.cria.splinkerapp.services.implementations.DataSetService;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.Button;
 import javafx.scene.layout.Pane;
 
 public class ConfigurationController extends AbstractController {
@@ -29,11 +30,15 @@ public class ConfigurationController extends AbstractController {
     @FXML
     Label dataLabel;
 
+    @FXML
+    Button validateData;
+
     String basePath = "/br/org/cria/splinkerapp/%s.fxml";
 
     @Override
     public void initialize(URL location, ResourceBundle bundle) {
         try {
+            validateData.managedProperty().bind(validateData.visibleProperty());
             loadPage("central-service");
             token = TokenRepository.getCurrentToken();
             pane.sceneProperty().addListener((observable, oldScene, newScene) -> {
@@ -63,6 +68,7 @@ public class ConfigurationController extends AbstractController {
             children.forEach(LocalizedViews::dispose);
             children.clear();
             children.add(childNode);
+            validateData.setVisible(false);
         } catch (Exception e) {
             handleErrors(e);
         }
@@ -87,8 +93,18 @@ public class ConfigurationController extends AbstractController {
     }
 
     @FXML
+    void showValidation() {
+        try {
+            DataValidationController.show(getStage(), token);
+        } catch (Exception e) {
+            handleErrors(e);
+        }
+    }
+
+    @FXML
     void showDataSourceConfiguration() {
         try {
+            token = TokenRepository.getCurrentToken();
             var ds = DataSetService.getDataSet(token);
             var pageName = "collection-database";
 
@@ -101,6 +117,7 @@ public class ConfigurationController extends AbstractController {
             }
 
             loadPage(pageName);
+            validateData.setVisible(true);
             paintItBlue("dataLabel");
         } catch (Exception e) {
             handleErrors(e);

@@ -14,6 +14,11 @@ import java.util.List;
 import java.util.Set;
 
 public class CsvFileParser extends FileParser {
+    @Override
+    public void close() throws Exception {
+        parser.stopParsing();
+    }
+
     CsvParser parser;
     List<String> columns;
 
@@ -42,11 +47,11 @@ public class CsvFileParser extends FileParser {
     }
 
     @Override
-    protected String buildCreateTableCommand(Set<String> tabelas) throws Exception {
+    protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         var tableName = getTableName();
 
         if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) return null;
-        dropTable(tableName);
+        prepare.table(tableName);
 
         var columnNames = String.join(",", columns.stream().map((e) -> "%s VARCHAR(1)".formatted(e)).toList());
         var command = createTableCommand.formatted(tableName, columnNames).replace(",)", " );");

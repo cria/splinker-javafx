@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import br.org.cria.splinkerapp.components.SchemaResultView?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox spacing="12" prefWidth="580" prefHeight="330" styleClass="modern-view" alignment="CENTER_LEFT"
+      xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="br.org.cria.splinkerapp.controllers.DataValidationController">
+    <Label fx:id="status" wrapText="true" styleClass="section-heading" text="%validation.loading"/>
+    <Label fx:id="detail" wrapText="true" styleClass="muted-label" visible="false"/>
+    <ProgressBar fx:id="progress" progress="-1" maxWidth="Infinity"/>
+    <SchemaResultView fx:id="result" visible="false" VBox.vgrow="ALWAYS"/>
+</VBox>

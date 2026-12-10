@@ -17,6 +17,11 @@ import br.org.cria.splinkerapp.utils.StringStandards;
 import io.sentry.Sentry;
 
 public class XLSFileParser extends FileParser {
+    @Override
+    public void close() throws Exception {
+        workbook.close();
+    }
+
     String fileSourcePath;
     Workbook workbook;
 
@@ -29,7 +34,7 @@ public class XLSFileParser extends FileParser {
     }
 
     @Override
-    protected String buildCreateTableCommand(Set<String> tabelas) throws Exception {
+    protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         int numberOfTabs = workbook.getNumberOfSheets();
         var builder = new StringBuilder();
         for (int i = 0; i < numberOfTabs; i++) {
@@ -37,7 +42,7 @@ public class XLSFileParser extends FileParser {
             Row headerRow = sheet.getRow(0);
             var tableName = StringStandards.normalizeString(sheet.getSheetName());
             if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) continue;
-            dropTable(tableName);
+            prepare.table(tableName);
 
             builder.append("CREATE TABLE IF NOT EXISTS %s (".formatted(tableName));
 

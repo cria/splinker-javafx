@@ -5,6 +5,7 @@ import io.sentry.ILogger;
 import io.sentry.Sentry;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.util.XMLHelper;
@@ -43,12 +44,12 @@ public class XLSXFileParser extends FileParser {
     }
 
     @Override
-    protected String buildCreateTableCommand(Set<String> tabelas) throws Exception {
+    protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         StringBuilder builder = new StringBuilder();
 
         ZipSecureFile.setMinInflateRatio(0.0);
 
-        try (OPCPackage pkg = OPCPackage.open(fileSourcePath)) {
+        try (OPCPackage pkg = OPCPackage.open(fileSourcePath, PackageAccess.READ)) {
             ReadOnlySharedStringsTable sst = new ReadOnlySharedStringsTable(pkg);
             XSSFReader reader = new XSSFReader(pkg);
             StylesTable styles = reader.getStylesTable();
@@ -71,7 +72,7 @@ public class XLSXFileParser extends FileParser {
                     List<String> headerCells = readHeaderRowSax(styles, sst, formatter, sheetIs);
                     if (headerCells == null || headerCells.isEmpty()) continue;
 
-                    dropTable(tableName);
+                    prepare.table(tableName);
 
                     builder.append("CREATE TABLE IF NOT EXISTS ")
                             .append(tableName)

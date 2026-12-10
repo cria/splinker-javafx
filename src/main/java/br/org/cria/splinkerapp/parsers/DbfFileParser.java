@@ -20,6 +20,12 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 public class DbfFileParser extends FileParser {
+    @Override
+    public void close() throws Exception {
+        closeQuietly(reader);
+        closeQuietly(dbfStream);
+    }
+
     private final List<String> columnNameList = new ArrayList<>();
 
     private final DBFReader reader;
@@ -118,13 +124,18 @@ public class DbfFileParser extends FileParser {
     }
 
     @Override
-    public String buildCreateTableCommand(Set<String> tabelas) throws Exception {
+    public String buildCreateTableCommand(Set<String> tables) throws Exception {
+        return super.buildCreateTableCommand(tables);
+    }
+
+    @Override
+    protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         final String tableName = getTableName();
         if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) return null;
 
         if (reader == null) throw new IllegalStateException("DBFReader não inicializado.");
 
-        dropTable(tableName);
+        prepare.table(tableName);
         columnNameList.clear();
 
         int numberOfFields = reader.getFieldCount();

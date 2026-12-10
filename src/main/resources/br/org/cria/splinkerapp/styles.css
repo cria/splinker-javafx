@@ -17,6 +17,12 @@
 .modern-view .section-heading { -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #193b61; }
 .modern-view .field-label { -fx-font-weight: bold; -fx-text-fill: #435a73; }
 .modern-view .muted-label { -fx-text-fill: #718096; }
+.modern-view .tree-table-row-cell:schema-table { -fx-background: #e3f0ff; }
+.modern-view .tree-table-row-cell:schema-column { -fx-background: #f2f3f5; }
+.modern-view .tree-table-row-cell:schema-table:selected,
+.modern-view .tree-table-row-cell:schema-column:selected { -fx-background: #235b93; }
+.modern-view .tree-table-row-cell:missing .tree-table-cell { -fx-text-fill: #984312; -fx-font-weight: bold; }
+.modern-view .tree-table-row-cell:missing:selected .tree-table-cell { -fx-text-fill: -fx-selection-bar-text; }
 .modern-view .body-copy { -fx-font-size: 15px; -fx-line-spacing: 5; }
 .page-view { -fx-background-color: transparent; }
 .dialog-page { -fx-padding: 28; }

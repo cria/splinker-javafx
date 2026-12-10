@@ -113,13 +113,13 @@ public class OdsFileParser extends FileParser {
     }
 
     @Override
-    protected String buildCreateTableCommand(Set<String> tabelas) throws Exception {
+    protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         var builder = new StringBuilder();
         for (Sheet sheet : spreadSheet.getSheets()) {
             var numberOfColumns = sheet.getMaxColumns();
             var tableName = StringStandards.normalizeString(sheet.getName());
             if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) continue;
-            dropTable(tableName);
+            prepare.table(tableName);
 
             builder.append("CREATE TABLE IF NOT EXISTS %s (".formatted(tableName));
 

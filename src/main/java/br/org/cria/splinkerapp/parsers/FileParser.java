@@ -2,6 +2,10 @@ package br.org.cria.splinkerapp.parsers;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.DriverManager;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -13,7 +17,12 @@ import br.org.cria.splinkerapp.managers.LocalDbManager;
 import br.org.cria.splinkerapp.utils.DbConnectionUtil;
 import br.org.cria.splinkerapp.utils.StringStandards;
 
-public abstract class FileParser {
+public abstract class FileParser implements AutoCloseable {
+    @Override
+    public void close() throws Exception {
+        // Most parsers hold no open source after reading the header.
+    }
+
     protected EventBus readRowEventBus;
     protected int totalRowCount = 0;
     ;
@@ -73,7 +82,36 @@ public abstract class FileParser {
 
     protected abstract List<String> getRowAsStringList(Object row, int numberOfColumns);
 
-    protected abstract String buildCreateTableCommand(Set<String> tabelas) throws Exception;
+    @FunctionalInterface
+    protected interface TablePreparation {
+        void table(String name) throws Exception;
+    }
+
+    protected abstract String buildCreateTableCommand(Set<String> tables, TablePreparation prepare) throws Exception;
+
+    protected String buildCreateTableCommand(Set<String> tables) throws Exception {
+        return buildCreateTableCommand(tables, this::dropTable);
+    }
+
+    public Map<String, List<String>> inspectSchema(Set<String> tables) throws Exception {
+        // The preview starts with an empty private database, so no existing tables need dropping.
+        String ddl = buildCreateTableCommand(tables, name -> {});
+        Map<String, List<String>> schema = new LinkedHashMap<>();
+        if (ddl == null || ddl.isBlank()) return schema;
+        try (var conn = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = conn.createStatement()) {
+            statement.executeUpdate(ddl);
+            try (var rows = statement.executeQuery("""
+                    SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c
+                    WHERE m.type = 'table' ORDER BY m.name, c.cid
+                    """)) {
+                while (rows.next()) {
+                    schema.computeIfAbsent(rows.getString(1), key -> new ArrayList<>()).add(rows.getString(2));
+                }
+            }
+        }
+        return schema;
+    }
 
     protected String makeValueString(int numberOfColumns) {
         return "?,".repeat(numberOfColumns);
