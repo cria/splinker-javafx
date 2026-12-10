@@ -184,6 +184,21 @@ public class FileTransferControllerTest {
         verify(fixture.archive, never()).cleanData();
     }
 
+    @Test public void missingTableShowsDatabaseAndTableOnTransferScreen() throws Exception {
+        var fixture = load();
+        fixture.generate = () -> { throw new java.sql.SQLException("no such table: ocorrencias"); };
+        var failed = until(fixture, "single.failed");
+        onFx(() -> { fixture.onBtnYesClicked(); return null; });
+        failed.get(10, TimeUnit.SECONDS);
+        onFx(() -> {
+            String message = fixture.lblMessage.getText();
+            assertTrue(message.contains(I18n.text("error.table") + "ocorrencias"));
+            assertTrue(message.contains(I18n.text("error.in.database")));
+            assertTrue(fixture.btnErrorDetails.isVisible());
+            return null;
+        });
+    }
+
     @Test public void serverAcknowledgementWinsOverLateCancellation() throws Exception {
         var fixture = load();
         var entered = new CountDownLatch(1);

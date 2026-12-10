@@ -160,76 +160,64 @@ public abstract class AbstractController implements Initializable {
         ModalAlertUtil.show(errorMessage, null);
     }
 
-    protected void handleErrors(Throwable ex) {
-        String msg = "";
-        try {
-            String localizedMessage = ex != null && ex.getLocalizedMessage() != null ? ex.getLocalizedMessage() : "";
+    protected record ErrorFeedback(String message, String detail, String reportMessage) {}
 
-            if (isUserFacingValidationError(ex, localizedMessage)) {
-                showErrorModal(localizedMessage);
-            } else if (localizedMessage.contains("no such column")) {
-                String[] split = localizedMessage.split("no such column:");
-                if (split.length > 1) {
-                    DataSet dataSet = DataSetService.getDataSet(TokenRepository.getCurrentToken());
-                    if (dataSet.isFile()) {
-                        msg = dataSet.getDataSetName() + " (" + dataSet.getToken() + I18n.text("error.column") + split[1].replace(")", "") + I18n.text("error.in.spreadsheet");
-                    } else {
-                        msg = dataSet.getDataSetName() + " (" + dataSet.getToken() + I18n.text("error.column") + split[1].replace(")", "") + I18n.text("error.in.database");
-                    }
-                    showErrorModal(I18n.text("error.support") + msg, localizedMessage);
-                }
-                Sentry.captureMessage(msg, SentryLevel.ERROR);
-            } else if (localizedMessage.contains("no such table")) {
-                String[] split = localizedMessage.split("no such table:");
-                if (split.length > 1) {
-                    DataSet dataSet = DataSetService.getDataSet(TokenRepository.getCurrentToken());
-                    if (dataSet.isFile()) {
-                        msg = dataSet.getDataSetName() + " (" + dataSet.getToken() + I18n.text("error.sheet") + split[1].replace(")", "") + I18n.text("error.in.spreadsheet");
-                    } else {
-                        msg = dataSet.getDataSetName() + " (" + dataSet.getToken() + I18n.text("error.table") + split[1].replace(")", "") + I18n.text("error.in.database");
-                    }
-                    showErrorModal(I18n.text("error.support") + msg, localizedMessage);
-                }
-                Sentry.captureMessage(msg, SentryLevel.ERROR);
-            } else if (localizedMessage.contains("Can't open the specified file input stream from file")) {
-                NoSuchFileException cause = (NoSuchFileException) ex.getCause();
-                msg = I18n.text("error.file.open") + cause.getFile() + I18n.text("error.file.location") +
-                        I18n.text("error.file.help");
-                showErrorModal(msg, I18n.text("error.file.settings"));
-            } else if (localizedMessage.contains("br.org.cria.splinkerapp.models.DataSet.getDataSetFilePath()") && localizedMessage.contains("null")) {
-                msg = I18n.text("error.file.select");
-                showErrorModal(msg);
-            } else if (isConnectionError(ex)) {
-                msg = I18n.text("error.connection");
-                showErrorModal(msg);
-            } else {
-                Sentry.captureException(ex);
-                String stackTrace = ExceptionUtils.getStackTrace(ex);
-                ApplicationLog.error(stackTrace);
-                showErrorModal(I18n.text("error.application"), stackTrace);
+    protected interface CollectionLookup<E extends Exception> {
+        DataSet get() throws E;
+    }
+
+    protected static <E extends Exception> ErrorFeedback describeError(Throwable error, CollectionLookup<E> collection) throws E {
+        for (Throwable cause : ExceptionUtils.getThrowableList(error)) {
+            String message = cause.getLocalizedMessage();
+            if (cause instanceof IllegalArgumentException && message != null && !message.isBlank()) {
+                return new ErrorFeedback(message, null, null);
             }
-        } catch (Exception e) {
-            Sentry.captureException(ex);
-            String stackTrace = ExceptionUtils.getStackTrace(ex);
-            ApplicationLog.error(stackTrace);
-            showErrorModal(I18n.text("error.application"), stackTrace);
+            if (message != null) {
+                boolean column = message.contains("no such column:");
+                String prefix = column ? "no such column:" : "no such table:";
+                int start = message.indexOf(prefix);
+                if (start >= 0) {
+                    String name = message.substring(start + prefix.length()).strip();
+                    if (name.endsWith(")")) name = name.substring(0, name.length() - 1);
+                    DataSet dataSet = collection.get();
+                    if (dataSet == null) continue;
+                    boolean file = dataSet.isFile();
+                    String object = column ? "error.column" : (file ? "error.sheet" : "error.table");
+                    String description = dataSet.getDataSetName() + " (" + dataSet.getDataSetAcronym()
+                            + I18n.text(object) + name + I18n.text(file ? "error.in.spreadsheet" : "error.in.database");
+                    return new ErrorFeedback(I18n.text("error.support") + description, message, description);
+                }
+                if (message.contains("Can't open the specified file input stream from file")
+                        && cause.getCause() instanceof NoSuchFileException missing) {
+                    return new ErrorFeedback(I18n.text("error.file.open") + missing.getFile()
+                            + I18n.text("error.file.location") + I18n.text("error.file.help"), I18n.text("error.file.settings"), null);
+                }
+                if (message.contains("br.org.cria.splinkerapp.models.DataSet.getDataSetFilePath()") && message.contains("null")) {
+                    return new ErrorFeedback(I18n.text("error.file.select"), null, null);
+                }
+            }
+            if (cause instanceof java.net.SocketException || cause instanceof java.net.UnknownHostException) {
+                return new ErrorFeedback(I18n.text("error.connection"), null, null);
+            }
         }
-
+        return null;
     }
 
-    private boolean isUserFacingValidationError(Throwable ex, String localizedMessage) {
-        return ex instanceof IllegalArgumentException &&
-                localizedMessage != null &&
-                !localizedMessage.isBlank();
-    }
-
-    private boolean isConnectionError(Throwable ex) {
-        if (ex instanceof java.net.SocketException ||
-                ex instanceof java.net.UnknownHostException ||
-                ex instanceof java.net.ConnectException) {
-            return true;
+    protected void handleErrors(Throwable ex) {
+        try {
+            var feedback = describeError(ex, () -> DataSetService.getDataSet(TokenRepository.getCurrentToken()));
+            if (feedback != null) {
+                if (feedback.detail() == null) showErrorModal(feedback.message());
+                else showErrorModal(feedback.message(), feedback.detail());
+                if (feedback.reportMessage() != null) Sentry.captureMessage(feedback.reportMessage(), SentryLevel.ERROR);
+                return;
+            }
+        } catch (Exception lookupFailure) {
+            // Keep the original failure available when collection metadata cannot be loaded.
         }
-
-        return false;
+        Sentry.captureException(ex);
+        String stackTrace = ExceptionUtils.getStackTrace(ex);
+        ApplicationLog.error(stackTrace);
+        showErrorModal(I18n.text("error.application"), stackTrace);
     }
 }

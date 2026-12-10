@@ -28,6 +28,7 @@
         </VBox>
     </ScrollPane>
     <HBox alignment="CENTER_RIGHT" spacing="12">
+        <Button fx:id="btnErrorDetails" text="%single.error.details" onAction="#onErrorDetailsClicked" visible="false" managed="${btnErrorDetails.visible}"/>
         <Button fx:id="btnNo" text="%button.cancel" onAction="#onBtnNoClicked" managed="${btnNo.visible}"/>
         <Button fx:id="btnYes" text="%single.start" onAction="#onBtnYesClicked" styleClass="primary-button" defaultButton="true" managed="${btnYes.visible}"/>
         <Button fx:id="btnCancelTransfer" text="%single.cancel" onAction="#onButtonCancelClicked" styleClass="danger-button" visible="false" managed="${btnCancelTransfer.visible}"/>

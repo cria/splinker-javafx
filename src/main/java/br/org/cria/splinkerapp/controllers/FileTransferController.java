@@ -8,6 +8,8 @@ import br.org.cria.splinkerapp.services.implementations.DarwinCoreArchiveService
 import br.org.cria.splinkerapp.services.implementations.DataSetService;
 import br.org.cria.splinkerapp.tasks.*;
 import io.sentry.Sentry;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.URL;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -40,6 +42,8 @@ public class FileTransferController extends AbstractController {
     @FXML ProgressIndicator progressIndicator;
     @FXML Button btnYes;
     @FXML Button btnNo;
+    @FXML Button btnErrorDetails;
+    private Throwable transferError;
     @FXML Button btnCancelTransfer;
 
     private DataSet ds;
@@ -166,6 +170,7 @@ public class FileTransferController extends AbstractController {
             Thread.interrupted();
             Platform.runLater(() -> {
                 if (transferConfirmed) {
+                    transferError = error;
                     Sentry.captureException(error);
                     showState(State.FAILED, "single.sent.warning", "single.sent.warning.detail");
                 } else if (cancelRequested || error instanceof CancellationException || error instanceof InterruptedException) {
@@ -248,18 +253,42 @@ public class FileTransferController extends AbstractController {
                 transferStarted ? "single.cancelled.remote" : "single.cancelled.detail");
     }
 
-    private void showFailure(Throwable error) {
-        showState(State.FAILED, "single.failed", "single.failed.detail");
-        if (error instanceof IllegalArgumentException && error.getMessage() != null) {
-            lblMessage.setText(error.getMessage());
-        } else {
-            var id = Sentry.captureException(error);
-            lblMessage.setText(I18n.text("single.failed.detail") + "\n" + I18n.text("single.error.id").formatted(id));
+    @FXML void onErrorDetailsClicked() {
+        if (transferError == null) return;
+        var trace = new StringWriter();
+        transferError.printStackTrace(new PrintWriter(trace));
+        var details = new TextArea(trace.toString());
+        details.setEditable(false);
+        details.setPrefColumnCount(76);
+        details.setPrefRowCount(16);
+        var dialog = new Alert(Alert.AlertType.ERROR);
+        dialog.initOwner(pane.getScene().getWindow());
+        dialog.setTitle(I18n.text("single.error.details"));
+        String context = lblTitle.getText();
+        for (var step : steps()) {
+            if (step.getStyleClass().contains("failed")) context = step.getText();
         }
+        dialog.setHeaderText(context);
+        dialog.getDialogPane().setContent(details);
+        dialog.setResizable(true);
+        dialog.showAndWait();
+    }
+
+    private void showFailure(Throwable error) {
+        transferError = error;
+        showState(State.FAILED, "single.failed", "single.failed.detail");
+        var feedback = describeError(error, () -> ds);
+        String message = feedback == null ? I18n.text("single.failed.detail") : feedback.message();
+        if (!(error instanceof IllegalArgumentException && error.getMessage() != null)) {
+            var id = Sentry.captureException(error);
+            message += "\n" + I18n.text("single.error.id").formatted(id);
+        }
+        lblMessage.setText(message);
     }
 
     private void showState(State next, String title, String message) {
         state = next;
+        btnErrorDetails.setVisible(next == State.FAILED && transferError != null);
         lblTitle.setText(I18n.text(title));
         lblMessage.setText(I18n.text(message));
         lblMessage.getStyleClass().removeAll("transfer-success", "transfer-error");
