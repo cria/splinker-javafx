@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.IntStream;
 
 import com.github.miachm.sods.Range;
 import com.github.miachm.sods.Sheet;
@@ -17,12 +16,16 @@ public class OdsFileParser extends FileParser {
     private String filePath;
     private SpreadSheet spreadSheet;
 
+    private final List<String> tableNames;
+
     public OdsFileParser(String filePath) throws Exception {
         this.filePath = filePath;
         var file = new File(this.filePath);
         //this.spreadSheet = new SpreadSheet(file);
         try (var input = new FileInputStream(file)) {
             this.spreadSheet = new SpreadSheet(input);
+            tableNames = SourceNames.unique(spreadSheet.getSheets().stream()
+                    .map(sheet -> StringStandards.normalizeString(sheet.getName())).toList());
         }
     }
 
@@ -36,39 +39,19 @@ public class OdsFileParser extends FileParser {
             try {
                 for (int i = 0; i < numberOfTabs; i++) {
                     var sheet = spreadSheet.getSheet(i);
-                    var tableName = StringStandards.normalizeString(sheet.getName());
+                    var tableName = tableNames.get(i);
                     if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) continue;
-                    var columns = new ArrayList<String>();
-                    var numberOfColumns = sheet.getMaxColumns();
-                    var valuesStr = makeValueString(numberOfColumns);
-
-                    IntStream.range(0, numberOfColumns).forEach(n ->
-                    {
-                        var field = sheet.getRange(0, n);
-                        var value = field.getValue();
-                        if (value != null) {
-                            columns.add(makeColumnName(value.toString()));
-                        }
-
-                    });
-
-                    var columnNames = String.join(",", columns);
+                    var columns = columns(sheet);
+                    var valuesStr = makeValueString(columns.size());
+                    var columnNames = String.join(",", columns.stream().map(SourceNames.Column::sqlName).toList());
                     var command = commandBase.formatted(tableName, columnNames, valuesStr).replace(",)", ")");
                     try (var statement = conn.prepareStatement(command)) {
                         totalRowCount = sheet.getMaxRows();
-                        numberOfColumns = columns.size();
 
                         for (int j = 1; j < totalRowCount; j++) {
-                            final int rowIndex = j;
-                            var sheetRow = new ArrayList<Range>();
-                            IntStream.range(0, numberOfColumns).forEach(n -> sheetRow.add(sheet.getRange(rowIndex, n)));
-                            var row = getRowAsStringList(sheetRow, numberOfColumns);
-                            var valuesList = row.stream().toList();
-
-                            for (int k = 0; k < valuesList.size(); k++) {
-                                var currentItem = valuesList.get(k);
-                                var value = getCellValue(currentItem);
-                                statement.setString(k + 1, value);
+                            for (int k = 0; k < columns.size(); k++) {
+                                var value = sheet.getRange(j, columns.get(k).index()).getValue();
+                                statement.setString(k + 1, getCellValue(value == null ? null : value.toString()));
                             }
                             statement.addBatch();
                             currentRow++;
@@ -112,25 +95,28 @@ public class OdsFileParser extends FileParser {
 
     }
 
+    private List<SourceNames.Column> columns(Sheet sheet) {
+        var headers = new ArrayList<String>();
+        for (int i = 0; i < sheet.getMaxColumns(); i++) {
+            var value = sheet.getRange(0, i).getValue();
+            headers.add(value == null ? null : value.toString());
+        }
+        return SourceNames.columns(headers);
+    }
+
     @Override
     protected String buildCreateTableCommand(Set<String> tabelas, TablePreparation prepare) throws Exception {
         var builder = new StringBuilder();
+        var names = tableNames.iterator();
         for (Sheet sheet : spreadSheet.getSheets()) {
-            var numberOfColumns = sheet.getMaxColumns();
-            var tableName = StringStandards.normalizeString(sheet.getName());
+            var tableName = names.next();
             if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) continue;
             prepare.table(tableName);
 
             builder.append("CREATE TABLE IF NOT EXISTS %s (".formatted(tableName));
 
-            for (int i = 0; i < numberOfColumns; i++) {
-                var column = sheet.getRange(0, i);
-                var value = column.getValue();
-                if (value != null) {
-                    String columnName = makeColumnName(value.toString());
-                    builder.append("%s VARCHAR(1),".formatted(columnName));
-                }
-
+            for (var column : columns(sheet)) {
+                builder.append(column.sqlName()).append(" VARCHAR(1),");
             }
             builder.append(");");
         }

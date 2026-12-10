@@ -6,7 +6,6 @@ import java.sql.DriverManager;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -15,7 +14,6 @@ import br.org.cria.splinkerapp.enums.EventTypes;
 import br.org.cria.splinkerapp.managers.EventBusManager;
 import br.org.cria.splinkerapp.managers.LocalDbManager;
 import br.org.cria.splinkerapp.utils.DbConnectionUtil;
-import br.org.cria.splinkerapp.utils.StringStandards;
 
 public abstract class FileParser implements AutoCloseable {
     @Override
@@ -115,14 +113,6 @@ public abstract class FileParser implements AutoCloseable {
 
     protected String makeValueString(int numberOfColumns) {
         return "?,".repeat(numberOfColumns);
-    }
-
-    protected String makeColumnName(String originalField) {
-        var chars = Arrays.asList("", " ", "\t", "\n");
-        var isEmptyString = chars.contains(originalField);
-        var column = isEmptyString ?
-                null : "`%s`".formatted(StringStandards.normalizeString(originalField));
-        return column;
     }
 
     public void createTableBasedOnSheet(Set<String> tabelas) throws Exception {

@@ -4,6 +4,7 @@ import br.org.cria.splinkerapp.components.SchemaResultView;
 import br.org.cria.splinkerapp.i18n.I18n;
 import br.org.cria.splinkerapp.i18n.LocalizedViews;
 import br.org.cria.splinkerapp.managers.FileSourceManager;
+import br.org.cria.splinkerapp.parsers.SourceNames;
 import br.org.cria.splinkerapp.services.implementations.DataSetService;
 import br.org.cria.splinkerapp.utils.AppTheme;
 import javafx.concurrent.Task;
@@ -16,7 +17,8 @@ import javafx.stage.Modality;
 import javafx.stage.Window;
 
 import java.io.IOException;
-import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,9 +29,7 @@ public class DataValidationController {
     @FXML private ProgressBar progress;
     @FXML private SchemaResultView result;
     private Node retry;
-    private Task<Report> task;
-
-    private record Report(Map<String, List<String>> tables, Set<String> missing) {}
+    private Task<Map<String, List<String>>> task;
 
     static void show(Window owner, String token) throws IOException {
         var loader = LocalizedViews.loader(DataValidationController.class.getResource(
@@ -77,31 +77,22 @@ public class DataValidationController {
 
         task = new Task<>() {
             @Override
-            protected Report call() throws Exception {
+            protected Map<String, List<String>> call() throws Exception {
                 var ds = DataSetService.getDataSet(token);
                 if (ds == null) throw new IllegalStateException(I18n.text("validation.noCollection"));
-                if (!ds.isFile() && !ds.isAccessDb()) return null;
-
-                var expected = new LinkedHashSet<>(DataSetService.getDataSourceTableNamesFromApi(token));
-                if (expected.isEmpty()) throw new IllegalArgumentException(I18n.text("validation.noTables"));
-                var schema = new FileSourceManager(ds).inspectSchema(expected);
-                for (String name : schema.keySet()) expected.removeIf(name::equalsIgnoreCase);
-                return new Report(schema, expected);
+                if (ds.isFile() || ds.isAccessDb()) return new FileSourceManager(ds).inspectSchema(null);
+                try (var connection = ds.getDataSetConnection()) {
+                    return inspectDatabase(connection);
+                }
             }
         };
         task.setOnSucceeded(event -> {
             progress.setVisible(false);
-            var report = task.getValue();
-            if (report == null) {
-                status.setText(I18n.text("validation.direct"));
-                return;
-            }
-            status.setText(I18n.text("validation.summary").formatted(report.tables().size(),
-                    report.tables().size() + report.missing().size()));
-            detail.setText(I18n.text("validation.result"));
-            detail.setVisible(true);
-            result.showSchema(report.tables(), report.missing());
-            result.setVisible(true);
+            var tables = task.getValue();
+            status.setText(tables.isEmpty() ? I18n.text("validation.noTables")
+                    : I18n.text("validation.summary").formatted(tables.size()));
+            result.showSchema(tables, Set.of());
+            result.setVisible(!tables.isEmpty());
             retry.setVisible(true);
         });
         task.setOnFailed(event -> {
@@ -115,5 +106,35 @@ public class DataValidationController {
         var thread = new Thread(task, "splinker-data-validation");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    static Map<String, List<String>> inspectDatabase(java.sql.Connection connection) throws java.sql.SQLException {
+        var metadata = connection.getMetaData();
+        String catalog = connection.getCatalog();
+        record Table(String catalog, String schema, String name) {}
+        var tables = new LinkedHashMap<Table, List<String>>();
+        try (var rows = metadata.getTables(catalog, null, "%", new String[]{"TABLE"})) {
+            while (rows.next()) {
+                String name = rows.getString("TABLE_NAME");
+                String schema = rows.getString("TABLE_SCHEM");
+                tables.put(new Table(rows.getString("TABLE_CAT"), schema, name), new ArrayList<>());
+            }
+        }
+        try (var rows = metadata.getColumns(catalog, null, "%", "%")) {
+            while (rows.next()) {
+                var columns = tables.get(new Table(rows.getString("TABLE_CAT"), rows.getString("TABLE_SCHEM"),
+                        rows.getString("TABLE_NAME")));
+                if (columns != null) columns.add(rows.getString("COLUMN_NAME"));
+            }
+        }
+        var labels = SourceNames.unique(tables.keySet().stream()
+                .map(table -> qualifiedName(table.schema(), table.name())).toList()).iterator();
+        var result = new LinkedHashMap<String, List<String>>();
+        tables.values().forEach(columns -> result.put(labels.next(), SourceNames.unique(columns)));
+        return result;
+    }
+
+    private static String qualifiedName(String schema, String name) {
+        return schema == null || schema.isEmpty() ? name : schema + "." + name;
     }
 }

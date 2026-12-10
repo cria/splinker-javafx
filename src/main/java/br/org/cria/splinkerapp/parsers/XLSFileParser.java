@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -25,11 +24,16 @@ public class XLSFileParser extends FileParser {
     String fileSourcePath;
     Workbook workbook;
 
+    private final List<String> tableNames;
+
     public XLSFileParser(String fileSourcePath) throws Exception {
         this.fileSourcePath = fileSourcePath;
         var excelFile = new File(fileSourcePath);
         try (var stream = new FileInputStream(excelFile)) {
             workbook = new HSSFWorkbook(stream);
+            var names = new ArrayList<String>();
+            workbook.forEach(sheet -> names.add(StringStandards.normalizeString(sheet.getSheetName())));
+            tableNames = SourceNames.unique(names);
         }
     }
 
@@ -40,24 +44,23 @@ public class XLSFileParser extends FileParser {
         for (int i = 0; i < numberOfTabs; i++) {
             var sheet = workbook.getSheetAt(i);
             Row headerRow = sheet.getRow(0);
-            var tableName = StringStandards.normalizeString(sheet.getSheetName());
+            var tableName = tableNames.get(i);
             if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) continue;
             prepare.table(tableName);
 
             builder.append("CREATE TABLE IF NOT EXISTS %s (".formatted(tableName));
 
-            for (Cell cell : headerRow) {
-                var cellValue = cell.getStringCellValue();
-                if (!StringUtils.isEmpty(cellValue)) {
-                    String columnName = makeColumnName(cellValue);
-                    builder.append("%s VARCHAR(1),".formatted(columnName));
-                }
-
+            for (var column : columns(headerRow)) {
+                builder.append(column.sqlName()).append(" VARCHAR(1),");
             }
             builder.append(");");
         }
         var command = builder.toString().replace(",);", ");");
         return command;
+    }
+
+    private List<SourceNames.Column> columns(Row header) {
+        return SourceNames.columns(getRowAsStringList(header, header.getLastCellNum()));
     }
 
     @Override
@@ -82,6 +85,7 @@ public class XLSFileParser extends FileParser {
             conn.setAutoCommit(false);
 
             var workbookIterator = workbook.sheetIterator();
+            var names = tableNames.iterator();
             var formatter = new DataFormatter();
             var evaluator = workbook.getCreationHelper().createFormulaEvaluator();
 
@@ -90,25 +94,16 @@ public class XLSFileParser extends FileParser {
                     var sheet = workbookIterator.next();
                     totalRowCount = sheet.getLastRowNum();
                     var sheetIterator = sheet.iterator();
-                    var tableName = StringStandards.normalizeString(sheet.getSheetName());
+                    var tableName = names.next();
 
                     if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) continue;
 
                     var headerRow = sheetIterator.next();
 
-                    headerRow.forEach(e -> {
-                        if (StringUtils.isEmpty(e.getStringCellValue())) {
-                            headerRow.removeCell(e);
-                        }
-                    });
-
-                    totalColumnCount = headerRow.getLastCellNum();
-                    List<String> columns = getRowAsStringList(headerRow, totalColumnCount).stream()
-                            .map(this::makeColumnName)
-                            .toList();
-
+                    var columns = columns(headerRow);
+                    totalColumnCount = columns.size();
                     var valuesStr = "?,".repeat(totalColumnCount);
-                    var columnNames = String.join(",", columns);
+                    var columnNames = String.join(",", columns.stream().map(SourceNames.Column::sqlName).toList());
                     var command = insertIntoCommand.formatted(tableName, columnNames, valuesStr)
                             .replace(",)", ")");
                     try (var statement = conn.prepareStatement(command)) {
@@ -118,7 +113,7 @@ public class XLSFileParser extends FileParser {
                                 for (int i = 0; i < columns.size(); i++) {
                                     Cell cell = null;
                                     try {
-                                        cell = row.getCell(i);
+                                        cell = row.getCell(columns.get(i).index());
                                     } catch (Exception ex) {
                                         // ignora célula ausente
                                     }

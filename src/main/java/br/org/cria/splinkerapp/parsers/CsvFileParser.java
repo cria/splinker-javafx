@@ -20,7 +20,7 @@ public class CsvFileParser extends FileParser {
     }
 
     CsvParser parser;
-    List<String> columns;
+    List<SourceNames.Column> columns;
 
     Iterator<String[]> iterator;
     String filePath;
@@ -33,12 +33,7 @@ public class CsvFileParser extends FileParser {
         settings.setLineSeparatorDetectionEnabled(true);
         parser = new CsvParser(settings);
         iterator = parser.iterate(new File(filePath)).iterator();
-        columns = normalizeAllColumns(Arrays.asList(iterator.next()));
-    }
-
-    List<String> normalizeAllColumns(List<String> columnList) {
-        return columnList.stream().filter(e -> e != null)
-                .map((e) -> makeColumnName(e)).toList();
+        columns = SourceNames.columns(Arrays.asList(iterator.next()));
     }
 
     @Override
@@ -53,7 +48,7 @@ public class CsvFileParser extends FileParser {
         if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) return null;
         prepare.table(tableName);
 
-        var columnNames = String.join(",", columns.stream().map((e) -> "%s VARCHAR(1)".formatted(e)).toList());
+        var columnNames = String.join(",", columns.stream().map((e) -> "%s VARCHAR(1)".formatted(e.sqlName())).toList());
         var command = createTableCommand.formatted(tableName, columnNames).replace(",)", " );");
         return command;
     }
@@ -68,7 +63,7 @@ public class CsvFileParser extends FileParser {
         }
 
         var valuesStr = makeValueString(columns.size());
-        var columnNames = String.join(",", columns);
+        var columnNames = String.join(",", columns.stream().map(SourceNames.Column::sqlName).toList());
         var columnCount = columns.size();
         var command = insertIntoCommand.formatted(tableName, columnNames, valuesStr)
                 .replace(",)", ")");
@@ -81,7 +76,8 @@ public class CsvFileParser extends FileParser {
                     var row = iterator.next();
                     String[] rowValues = row;
                     for (int j = 0; j < columnCount; j++) {
-                        var value = (j < rowValues.length) ? getCellValue(rowValues[j]) : null;
+                        int index = columns.get(j).index();
+                        var value = (index < rowValues.length) ? getCellValue(rowValues[index]) : null;
                         statement.setString(j + 1, value);
                     }
                     statement.addBatch();

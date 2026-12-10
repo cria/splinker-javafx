@@ -55,15 +55,11 @@ public class XLSXFileParser extends FileParser {
             StylesTable styles = reader.getStylesTable();
             DataFormatter formatter = new FullDateDataFormatter();
 
+            var tableNames = tableNames(reader).iterator();
             XSSFReader.SheetIterator it = (XSSFReader.SheetIterator) reader.getSheetsData();
             while (it.hasNext()) {
                 try (InputStream sheetIs = it.next()) {
-                    String rawSheetName = it.getSheetName();
-                    String tableName = StringStandards.normalizeString(rawSheetName);
-
-                    if (startsWithNumber(tableName)) {
-                        tableName = "_" + tableName;
-                    }
+                    String tableName = tableNames.next();
 
                     if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) {
                         continue;
@@ -78,19 +74,26 @@ public class XLSXFileParser extends FileParser {
                             .append(tableName)
                             .append(" (");
 
-                    for (String cellValue : headerCells) {
-                        if (!StringUtils.isEmpty(cellValue)) {
-                            String columnName = makeColumnName(cellValue);
-                            if (org.apache.commons.lang3.StringUtils.isNotBlank(columnName)) {
-                                builder.append(columnName).append(" VARCHAR(1),");
-                            }
-                        }
+                    for (var column : SourceNames.columns(headerCells)) {
+                        builder.append(column.sqlName()).append(" VARCHAR(1),");
                     }
                     builder.append(");");
                 }
             }
         }
         return builder.toString().replace(",);", ");");
+    }
+
+    private List<String> tableNames(XSSFReader reader) throws Exception {
+        var names = new ArrayList<String>();
+        var sheets = (XSSFReader.SheetIterator) reader.getSheetsData();
+        while (sheets.hasNext()) {
+            try (var stream = sheets.next()) {
+                var name = StringStandards.normalizeString(sheets.getSheetName());
+                names.add(startsWithNumber(name) ? "_" + name : name);
+            }
+        }
+        return SourceNames.unique(names);
     }
 
     public static boolean startsWithNumber(String value) {
@@ -187,15 +190,11 @@ public class XLSXFileParser extends FileParser {
             StylesTable styles = reader.getStylesTable();
             DataFormatter formatter = new FullDateDataFormatter();
 
+            var tableNames = tableNames(reader).iterator();
             XSSFReader.SheetIterator it = (XSSFReader.SheetIterator) reader.getSheetsData();
             while (it.hasNext()) {
                 try (InputStream sheetIs = it.next()) {
-                    String rawSheetName = it.getSheetName();
-                    String tableName = StringStandards.normalizeString(rawSheetName);
-
-                    if (startsWithNumber(tableName)) {
-                        tableName = "_" + tableName;
-                    }
+                    String tableName = tableNames.next();
 
                     if (tabelas != null && !tabelas.contains(tableName.toLowerCase())) {
                         continue;
@@ -260,14 +259,9 @@ public class XLSXFileParser extends FileParser {
 
                     headerIndexes = new ArrayList<>();
                     columns = new ArrayList<>();
-                    for (int idx = 0; idx < currentRow.size(); idx++) {
-                        String raw = currentRow.get(idx);
-                        if (raw == null || raw.isBlank()) continue;
-                        String col = makeColumnName(raw);
-                        if (col != null && !col.isBlank()) {
-                            headerIndexes.add(idx);
-                            columns.add(col);
-                        }
+                    for (var column : SourceNames.columns(currentRow)) {
+                        headerIndexes.add(column.index());
+                        columns.add(column.sqlName());
                     }
 
                     if (columns.isEmpty()) {

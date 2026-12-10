@@ -29,6 +29,7 @@ public class AccessFileParser extends FileParser {
 
     Database db;
     Set<String> tableNames;
+    private final java.util.Map<String, String> resolvedNames = new java.util.LinkedHashMap<>();
     String filePath;
     String password;
     Statement stmt;
@@ -51,6 +52,9 @@ public class AccessFileParser extends FileParser {
             }
         }
 
+        var names = SourceNames.unique(tableNames.stream().map(StringStandards::normalizeString).toList()).iterator();
+        tableNames.forEach(name -> resolvedNames.put(name, names.next()));
+
         String url = "jdbc:ucanaccess://" + filePath;
         hasPassword = !StringUtils.isEmpty(this.password);
         if (hasPassword) {
@@ -69,13 +73,13 @@ public class AccessFileParser extends FileParser {
             try {
                 for (var name : tableNames) {
                     try {
-                        var finalTableName = StringStandards.normalizeString(name);
+                        var finalTableName = resolvedNames.get(name);
                         if (SQLKeywordChecker.isReservedSQLKeyword(finalTableName)) continue;
                         if (tabelas != null && !tabelas.contains(finalTableName.toLowerCase())) continue;
                         var table = db.getTable(name);
                         if (table == null) {
-                            columns = gerarColunasDasViewsPorNome(name).stream()
-                                    .map(this::makeColumnName)
+                            columns = SourceNames.columns(gerarColunasDasViewsPorNome(name)).stream()
+                                    .map(SourceNames.Column::sqlName)
                                     .toList();
                             int numberOfColumns = columns.size();
                             if (numberOfColumns == 0) {
@@ -85,8 +89,8 @@ public class AccessFileParser extends FileParser {
                         } else {
                             var headerRow = table.getColumns().stream().filter(e -> !StringUtils.isEmpty(e.getName())).toList();
                             int numberOfColumns = headerRow.size();
-                            columns = getRowAsStringList(headerRow.stream().map(e -> e.getName()).toList(), numberOfColumns).stream()
-                                    .map(this::makeColumnName)
+                            columns = SourceNames.columns(headerRow.stream().map(e -> e.getName()).toList()).stream()
+                                    .map(SourceNames.Column::sqlName)
                                     .toList();
                             valuesStr = "?,".repeat(numberOfColumns);
                         }
@@ -201,7 +205,7 @@ public class AccessFileParser extends FileParser {
         for (var name : tableNames) {
             List<String> columns = new ArrayList<>();
             try {
-                var finalTableName = StringStandards.normalizeString(name);
+                var finalTableName = resolvedNames.get(name);
                 if (SQLKeywordChecker.isReservedSQLKeyword(finalTableName)) continue;
                 if (tabelas != null && !tabelas.contains(finalTableName.toLowerCase())) continue;
 
@@ -225,11 +229,8 @@ public class AccessFileParser extends FileParser {
 
                 if (columns.isEmpty()) continue;
                 builder.append("CREATE TABLE IF NOT EXISTS %s (".formatted(finalTableName));
-                for (var column : columns) {
-                    if (!StringUtils.isEmpty(column)) {
-                        var columnName = makeColumnName(column);
-                        builder.append("%s VARCHAR(1),".formatted(columnName));
-                    }
+                for (var column : SourceNames.columns(columns)) {
+                    builder.append(column.sqlName()).append(" VARCHAR(1),");
                 }
                 builder.append(");");
             } catch (FileNotFoundException fnfe) {

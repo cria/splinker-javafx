@@ -17,7 +17,6 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.stream.Collectors;
 
 public class DbfFileParser extends FileParser {
     @Override
@@ -142,9 +141,14 @@ public class DbfFileParser extends FileParser {
         StringBuilder sb = new StringBuilder();
         sb.append("CREATE TABLE IF NOT EXISTS %s (".formatted(tableName));
 
+        var names = new ArrayList<String>();
+        for (int i = 0; i < numberOfFields; i++) {
+            names.add(StringStandards.normalizeString(reader.getField(i).getName()));
+        }
+        var resolved = SourceNames.unique(names);
         for (int i = 0; i < numberOfFields; i++) {
             DBFField f = reader.getField(i);
-            String norm = StringStandards.normalizeString(f.getName());
+            String norm = resolved.get(i);
             String col = "`%s`".formatted(norm);
             columnNameList.add(col);
             sb.append(col).append(" ").append(sqlDdlTypeForDbfField(f)).append(",");
@@ -178,19 +182,6 @@ public class DbfFileParser extends FileParser {
     private static void closeQuietly(AutoCloseable c) {
         if (c == null) return;
         try { c.close(); } catch (Exception ignore) {}
-    }
-
-    private String buildColumnNamesFromReader() {
-        int cols = reader.getFieldCount();
-        List<String> list = new ArrayList<>(cols);
-        for (int i = 0; i < cols; i++) {
-            DBFField f = reader.getField(i);
-            String norm = StringStandards.normalizeString(f.getName());
-            list.add("`" + norm + "`");
-        }
-        columnNameList.clear();
-        columnNameList.addAll(list);
-        return list.stream().collect(Collectors.joining(","));
     }
 
     private boolean tryAttachMemoFile(DBFReader r, File memoFile) {
